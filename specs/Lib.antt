@@ -1,0 +1,393 @@
+-- ChaCha20, following RFC 8439.
+-- Words are natural numbers modeled by Rattle's u32 lane.
+-- rotl32 is used with n in {16, 12, 8, 7}; for these n, 0 < n < 32.
+
+from Prim.Native.Nat use ℕ, zero, suc, bit_xor, min, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌*◌
+from native.List use get_or, set, length, take, drop
+from std.List use List, [], ◌∷◌, ◌++◌, zip_with
+from std.Path use refl, ◌≡◌
+from Rattle.core.specs.Numbers.Bits use rotate_left, little_endian, of_little_endian
+from Rattle.core.specs.Numbers.Simd use u32
+
+abbrev pub rotl32 : ℕ → ℕ → ℕ
+rotl32 x n = rotate_left 32 x n
+
+abbrev pub quarter_round : ℕ → ℕ → ℕ → ℕ → ℕ × ℕ × ℕ × ℕ
+quarter_round a b c d =
+  let a1 = u32.add a b in
+  let d1 = rotl32 (u32.xor d a1) 16 in
+  let c1 = u32.add c d1 in
+  let b1 = rotl32 (u32.xor b c1) 12 in
+  let a2 = u32.add a1 b1 in
+  let d2 = rotl32 (u32.xor d1 a2) 8 in
+  let c2 = u32.add c1 d2 in
+  let b2 = rotl32 (u32.xor b1 c2) 7 in
+  (a2, b2, c2, d2)
+
+-- RFC 8439 quarter-round test vector:
+-- quarter_round 0x11111111 0x01020304 0x9b8d6f43 0x01234567
+-- = (0xea2a92f4, 0xcb1cf8ce, 0x4581472e, 0x5881c4bb)
+
+-- Apply quarter_round to four positions of a 16-word state.
+abbrev pub qr_at : List ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ
+qr_at state i j k l =
+  let a = get_or state i 0 in
+  let b = get_or state j 0 in
+  let c = get_or state k 0 in
+  let d = get_or state l 0 in
+  let (a2, b2, c2, d2) = quarter_round a b c d in
+  let s1 = set state i a2 in
+  let s2 = set s1 j b2 in
+  let s3 = set s2 k c2 in
+  set s3 l d2
+
+-- The four quarter rounds in a column read the original state. Their
+-- indices are disjoint, so this is the same as applying them in sequence.
+abbrev pub column_round_body : List ℕ → List ℕ
+column_round_body state =
+  let q1 = quarter_round (get_or state 0 0) (get_or state 4 0) (get_or state 8 0) (get_or state 12 0) in
+  let q2 = quarter_round (get_or state 1 0) (get_or state 5 0) (get_or state 9 0) (get_or state 13 0) in
+  let q3 = quarter_round (get_or state 2 0) (get_or state 6 0) (get_or state 10 0) (get_or state 14 0) in
+  let q4 = quarter_round (get_or state 3 0) (get_or state 7 0) (get_or state 11 0) (get_or state 15 0) in
+  let s1 = set state 0 q1.0 in
+  let s2 = set s1 4 q1.1 in
+  let s3 = set s2 8 q1.2 in
+  let s4 = set s3 12 q1.3 in
+  let s5 = set s4 1 q2.0 in
+  let s6 = set s5 5 q2.1 in
+  let s7 = set s6 9 q2.2 in
+  let s8 = set s7 13 q2.3 in
+  let s9 = set s8 2 q3.0 in
+  let s10 = set s9 6 q3.1 in
+  let s11 = set s10 10 q3.2 in
+  let s12 = set s11 14 q3.3 in
+  let s13 = set s12 3 q4.0 in
+  let s14 = set s13 7 q4.1 in
+  let s15 = set s14 11 q4.2 in
+  set s15 15 q4.3
+
+unfoldable pub column_round_spec : List ℕ → List ℕ
+column_round_spec state = column_round_body state
+
+pub column_round_spec_eq : (state : List ℕ) →
+    column_round_spec state ≡ column_round_body state
+unfolding column_round_spec
+column_round_spec_eq state = refl
+
+abbrev pub diagonal_round_body : List ℕ → List ℕ
+diagonal_round_body state =
+  let q1 = quarter_round (get_or state 0 0) (get_or state 5 0) (get_or state 10 0) (get_or state 15 0) in
+  let q2 = quarter_round (get_or state 1 0) (get_or state 6 0) (get_or state 11 0) (get_or state 12 0) in
+  let q3 = quarter_round (get_or state 2 0) (get_or state 7 0) (get_or state 8 0) (get_or state 13 0) in
+  let q4 = quarter_round (get_or state 3 0) (get_or state 4 0) (get_or state 9 0) (get_or state 14 0) in
+  let s1 = set state 0 q1.0 in
+  let s2 = set s1 5 q1.1 in
+  let s3 = set s2 10 q1.2 in
+  let s4 = set s3 15 q1.3 in
+  let s5 = set s4 1 q2.0 in
+  let s6 = set s5 6 q2.1 in
+  let s7 = set s6 11 q2.2 in
+  let s8 = set s7 12 q2.3 in
+  let s9 = set s8 2 q3.0 in
+  let s10 = set s9 7 q3.1 in
+  let s11 = set s10 8 q3.2 in
+  let s12 = set s11 13 q3.3 in
+  let s13 = set s12 3 q4.0 in
+  let s14 = set s13 4 q4.1 in
+  let s15 = set s14 9 q4.2 in
+  set s15 14 q4.3
+
+unfoldable pub diagonal_round_spec : List ℕ → List ℕ
+diagonal_round_spec state = diagonal_round_body state
+
+pub diagonal_round_spec_eq : (state : List ℕ) →
+    diagonal_round_spec state ≡ diagonal_round_body state
+unfolding diagonal_round_spec
+diagonal_round_spec_eq state = refl
+
+-- One double round is a column round followed by a diagonal round.
+abbrev pub double_round_body : List ℕ → List ℕ
+double_round_body state = diagonal_round_spec (column_round_spec state)
+
+unfoldable pub double_round_spec : List ℕ → List ℕ
+double_round_spec state = double_round_body state
+
+pub double_round_spec_eq : (state : List ℕ) →
+    double_round_spec state ≡ double_round_body state
+unfolding double_round_spec
+double_round_spec_eq state = refl
+
+-- Ten double rounds give ChaCha20's 20 rounds (80 quarter rounds).
+abbrev pub rounds : ℕ → List ℕ → List ℕ
+rounds zero state = state
+rounds (suc n) state = rounds n (double_round_spec state)
+
+abbrev pub chacha20_rounds : List ℕ → List ℕ
+chacha20_rounds state = rounds 10 state
+
+-- key and nonce are lists of already decoded 32-bit words.
+abbrev pub constants : List ℕ
+constants = [ 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574 ]
+
+unfoldable pub initial_state : List ℕ → ℕ → List ℕ → List ℕ
+initial_state key counter nonce =
+  [ 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
+    get_or key 0 0, get_or key 1 0, get_or key 2 0, get_or key 3 0,
+    get_or key 4 0, get_or key 5 0, get_or key 6 0, get_or key 7 0,
+    counter, get_or nonce 0 0, get_or nonce 1 0, get_or nonce 2 0 ]
+
+-- Add the original state back word-wise, modulo 2^32.
+abbrev pub block_words_body : List ℕ → List ℕ
+block_words_body state =
+  let working = chacha20_rounds state in
+  let s1 = set state 0 (u32.add (get_or state 0 0) (get_or working 0 0)) in
+  let s2 = set s1 1 (u32.add (get_or state 1 0) (get_or working 1 0)) in
+  let s3 = set s2 2 (u32.add (get_or state 2 0) (get_or working 2 0)) in
+  let s4 = set s3 3 (u32.add (get_or state 3 0) (get_or working 3 0)) in
+  let s5 = set s4 4 (u32.add (get_or state 4 0) (get_or working 4 0)) in
+  let s6 = set s5 5 (u32.add (get_or state 5 0) (get_or working 5 0)) in
+  let s7 = set s6 6 (u32.add (get_or state 6 0) (get_or working 6 0)) in
+  let s8 = set s7 7 (u32.add (get_or state 7 0) (get_or working 7 0)) in
+  let s9 = set s8 8 (u32.add (get_or state 8 0) (get_or working 8 0)) in
+  let s10 = set s9 9 (u32.add (get_or state 9 0) (get_or working 9 0)) in
+  let s11 = set s10 10 (u32.add (get_or state 10 0) (get_or working 10 0)) in
+  let s12 = set s11 11 (u32.add (get_or state 11 0) (get_or working 11 0)) in
+  let s13 = set s12 12 (u32.add (get_or state 12 0) (get_or working 12 0)) in
+  let s14 = set s13 13 (u32.add (get_or state 13 0) (get_or working 13 0)) in
+  let s15 = set s14 14 (u32.add (get_or state 14 0) (get_or working 14 0)) in
+  set s15 15 (u32.add (get_or state 15 0) (get_or working 15 0))
+
+unfoldable pub block_words : List ℕ → List ℕ
+block_words state = block_words_body state
+
+pub block_words_eq : (state : List ℕ) →
+    block_words state ≡ block_words_body state
+unfolding block_words
+block_words_eq state = refl
+
+unfoldable pub word_bytes : ℕ → List ℕ
+word_bytes x = little_endian 4 x
+
+abbrev pub serialize_words : List ℕ → List ℕ
+serialize_words [] = []
+serialize_words (x ∷ xs) = word_bytes x ++ serialize_words xs
+
+abbrev pub serialize_block_body : List ℕ → List ℕ
+serialize_block_body words =
+  let b0 = word_bytes (get_or words 0 0) in
+  let b1 = word_bytes (get_or words 1 0) in
+  let b2 = word_bytes (get_or words 2 0) in
+  let b3 = word_bytes (get_or words 3 0) in
+  let b4 = word_bytes (get_or words 4 0) in
+  let b5 = word_bytes (get_or words 5 0) in
+  let b6 = word_bytes (get_or words 6 0) in
+  let b7 = word_bytes (get_or words 7 0) in
+  let b8 = word_bytes (get_or words 8 0) in
+  let b9 = word_bytes (get_or words 9 0) in
+  let b10 = word_bytes (get_or words 10 0) in
+  let b11 = word_bytes (get_or words 11 0) in
+  let b12 = word_bytes (get_or words 12 0) in
+  let b13 = word_bytes (get_or words 13 0) in
+  let b14 = word_bytes (get_or words 14 0) in
+  let b15 = word_bytes (get_or words 15 0) in
+  let s1 = set [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] 0 (get_or b0 0 0) in
+  let s2 = set s1 1 (get_or b0 1 0) in
+  let s3 = set s2 2 (get_or b0 2 0) in
+  let s4 = set s3 3 (get_or b0 3 0) in
+  let s5 = set s4 4 (get_or b1 0 0) in
+  let s6 = set s5 5 (get_or b1 1 0) in
+  let s7 = set s6 6 (get_or b1 2 0) in
+  let s8 = set s7 7 (get_or b1 3 0) in
+  let s9 = set s8 8 (get_or b2 0 0) in
+  let s10 = set s9 9 (get_or b2 1 0) in
+  let s11 = set s10 10 (get_or b2 2 0) in
+  let s12 = set s11 11 (get_or b2 3 0) in
+  let s13 = set s12 12 (get_or b3 0 0) in
+  let s14 = set s13 13 (get_or b3 1 0) in
+  let s15 = set s14 14 (get_or b3 2 0) in
+  let s16 = set s15 15 (get_or b3 3 0) in
+  let s17 = set s16 16 (get_or b4 0 0) in
+  let s18 = set s17 17 (get_or b4 1 0) in
+  let s19 = set s18 18 (get_or b4 2 0) in
+  let s20 = set s19 19 (get_or b4 3 0) in
+  let s21 = set s20 20 (get_or b5 0 0) in
+  let s22 = set s21 21 (get_or b5 1 0) in
+  let s23 = set s22 22 (get_or b5 2 0) in
+  let s24 = set s23 23 (get_or b5 3 0) in
+  let s25 = set s24 24 (get_or b6 0 0) in
+  let s26 = set s25 25 (get_or b6 1 0) in
+  let s27 = set s26 26 (get_or b6 2 0) in
+  let s28 = set s27 27 (get_or b6 3 0) in
+  let s29 = set s28 28 (get_or b7 0 0) in
+  let s30 = set s29 29 (get_or b7 1 0) in
+  let s31 = set s30 30 (get_or b7 2 0) in
+  let s32 = set s31 31 (get_or b7 3 0) in
+  let s33 = set s32 32 (get_or b8 0 0) in
+  let s34 = set s33 33 (get_or b8 1 0) in
+  let s35 = set s34 34 (get_or b8 2 0) in
+  let s36 = set s35 35 (get_or b8 3 0) in
+  let s37 = set s36 36 (get_or b9 0 0) in
+  let s38 = set s37 37 (get_or b9 1 0) in
+  let s39 = set s38 38 (get_or b9 2 0) in
+  let s40 = set s39 39 (get_or b9 3 0) in
+  let s41 = set s40 40 (get_or b10 0 0) in
+  let s42 = set s41 41 (get_or b10 1 0) in
+  let s43 = set s42 42 (get_or b10 2 0) in
+  let s44 = set s43 43 (get_or b10 3 0) in
+  let s45 = set s44 44 (get_or b11 0 0) in
+  let s46 = set s45 45 (get_or b11 1 0) in
+  let s47 = set s46 46 (get_or b11 2 0) in
+  let s48 = set s47 47 (get_or b11 3 0) in
+  let s49 = set s48 48 (get_or b12 0 0) in
+  let s50 = set s49 49 (get_or b12 1 0) in
+  let s51 = set s50 50 (get_or b12 2 0) in
+  let s52 = set s51 51 (get_or b12 3 0) in
+  let s53 = set s52 52 (get_or b13 0 0) in
+  let s54 = set s53 53 (get_or b13 1 0) in
+  let s55 = set s54 54 (get_or b13 2 0) in
+  let s56 = set s55 55 (get_or b13 3 0) in
+  let s57 = set s56 56 (get_or b14 0 0) in
+  let s58 = set s57 57 (get_or b14 1 0) in
+  let s59 = set s58 58 (get_or b14 2 0) in
+  let s60 = set s59 59 (get_or b14 3 0) in
+  let s61 = set s60 60 (get_or b15 0 0) in
+  let s62 = set s61 61 (get_or b15 1 0) in
+  let s63 = set s62 62 (get_or b15 2 0) in
+  set s63 63 (get_or b15 3 0)
+
+unfoldable pub serialize_block_words : List ℕ → List ℕ
+serialize_block_words words = serialize_block_body words
+
+pub serialize_block_words_eq : (words : List ℕ) →
+    serialize_block_words words ≡ serialize_block_body words
+unfolding serialize_block_words
+serialize_block_words_eq words = refl
+-- The block function returns 64 bytes when key has 8 words and nonce has 3.
+abbrev pub chacha20_block : List ℕ → ℕ → List ℕ → List ℕ
+chacha20_block key counter nonce = serialize_block_words (block_words (initial_state key counter nonce))
+
+-- Decode one little-endian 32-bit word from four bytes.
+unfoldable pub read_u32_le : List ℕ → ℕ
+read_u32_le bytes = of_little_endian bytes
+
+-- The four bytes at an offset, with zero as the out-of-range default.
+abbrev pub word_at : List ℕ → ℕ → List ℕ
+word_at bytes at =
+  [ get_or bytes at 0, get_or bytes (at + 1) 0,
+    get_or bytes (at + 2) 0, get_or bytes (at + 3) 0 ]
+
+unfoldable pub key_words : List ℕ → List ℕ
+key_words key =
+  [ read_u32_le (word_at key 0), read_u32_le (word_at key 4),
+    read_u32_le (word_at key 8), read_u32_le (word_at key 12),
+    read_u32_le (word_at key 16), read_u32_le (word_at key 20),
+    read_u32_le (word_at key 24), read_u32_le (word_at key 28) ]
+
+unfoldable pub nonce_words : List ℕ → List ℕ
+nonce_words nonce =
+  [ read_u32_le (word_at nonce 0), read_u32_le (word_at nonce 4),
+    read_u32_le (word_at nonce 8) ]
+
+-- One 64-byte keystream block from raw key and nonce bytes.
+abbrev pub keystream_block_bytes : List ℕ → ℕ → List ℕ → List ℕ
+keystream_block_bytes key counter nonce =
+  chacha20_block (key_words key) counter (nonce_words nonce)
+
+abbrev pub xor_bytes : List ℕ → List ℕ → List ℕ
+xor_bytes [] ys = []
+xor_bytes (x ∷ xs) [] = []
+xor_bytes (x ∷ xs) (y ∷ ys) = bit_xor x y ∷ xor_bytes xs ys
+
+abbrev pub xor_block_body : List ℕ → List ℕ → List ℕ
+xor_block_body left right =
+  [
+    bit_xor (get_or left 0 0) (get_or right 0 0),
+    bit_xor (get_or left 1 0) (get_or right 1 0),
+    bit_xor (get_or left 2 0) (get_or right 2 0),
+    bit_xor (get_or left 3 0) (get_or right 3 0),
+    bit_xor (get_or left 4 0) (get_or right 4 0),
+    bit_xor (get_or left 5 0) (get_or right 5 0),
+    bit_xor (get_or left 6 0) (get_or right 6 0),
+    bit_xor (get_or left 7 0) (get_or right 7 0),
+    bit_xor (get_or left 8 0) (get_or right 8 0),
+    bit_xor (get_or left 9 0) (get_or right 9 0),
+    bit_xor (get_or left 10 0) (get_or right 10 0),
+    bit_xor (get_or left 11 0) (get_or right 11 0),
+    bit_xor (get_or left 12 0) (get_or right 12 0),
+    bit_xor (get_or left 13 0) (get_or right 13 0),
+    bit_xor (get_or left 14 0) (get_or right 14 0),
+    bit_xor (get_or left 15 0) (get_or right 15 0),
+    bit_xor (get_or left 16 0) (get_or right 16 0),
+    bit_xor (get_or left 17 0) (get_or right 17 0),
+    bit_xor (get_or left 18 0) (get_or right 18 0),
+    bit_xor (get_or left 19 0) (get_or right 19 0),
+    bit_xor (get_or left 20 0) (get_or right 20 0),
+    bit_xor (get_or left 21 0) (get_or right 21 0),
+    bit_xor (get_or left 22 0) (get_or right 22 0),
+    bit_xor (get_or left 23 0) (get_or right 23 0),
+    bit_xor (get_or left 24 0) (get_or right 24 0),
+    bit_xor (get_or left 25 0) (get_or right 25 0),
+    bit_xor (get_or left 26 0) (get_or right 26 0),
+    bit_xor (get_or left 27 0) (get_or right 27 0),
+    bit_xor (get_or left 28 0) (get_or right 28 0),
+    bit_xor (get_or left 29 0) (get_or right 29 0),
+    bit_xor (get_or left 30 0) (get_or right 30 0),
+    bit_xor (get_or left 31 0) (get_or right 31 0),
+    bit_xor (get_or left 32 0) (get_or right 32 0),
+    bit_xor (get_or left 33 0) (get_or right 33 0),
+    bit_xor (get_or left 34 0) (get_or right 34 0),
+    bit_xor (get_or left 35 0) (get_or right 35 0),
+    bit_xor (get_or left 36 0) (get_or right 36 0),
+    bit_xor (get_or left 37 0) (get_or right 37 0),
+    bit_xor (get_or left 38 0) (get_or right 38 0),
+    bit_xor (get_or left 39 0) (get_or right 39 0),
+    bit_xor (get_or left 40 0) (get_or right 40 0),
+    bit_xor (get_or left 41 0) (get_or right 41 0),
+    bit_xor (get_or left 42 0) (get_or right 42 0),
+    bit_xor (get_or left 43 0) (get_or right 43 0),
+    bit_xor (get_or left 44 0) (get_or right 44 0),
+    bit_xor (get_or left 45 0) (get_or right 45 0),
+    bit_xor (get_or left 46 0) (get_or right 46 0),
+    bit_xor (get_or left 47 0) (get_or right 47 0),
+    bit_xor (get_or left 48 0) (get_or right 48 0),
+    bit_xor (get_or left 49 0) (get_or right 49 0),
+    bit_xor (get_or left 50 0) (get_or right 50 0),
+    bit_xor (get_or left 51 0) (get_or right 51 0),
+    bit_xor (get_or left 52 0) (get_or right 52 0),
+    bit_xor (get_or left 53 0) (get_or right 53 0),
+    bit_xor (get_or left 54 0) (get_or right 54 0),
+    bit_xor (get_or left 55 0) (get_or right 55 0),
+    bit_xor (get_or left 56 0) (get_or right 56 0),
+    bit_xor (get_or left 57 0) (get_or right 57 0),
+    bit_xor (get_or left 58 0) (get_or right 58 0),
+    bit_xor (get_or left 59 0) (get_or right 59 0),
+    bit_xor (get_or left 60 0) (get_or right 60 0),
+    bit_xor (get_or left 61 0) (get_or right 61 0),
+    bit_xor (get_or left 62 0) (get_or right 62 0),
+    bit_xor (get_or left 63 0) (get_or right 63 0) ]
+
+unfoldable pub xor_block : List ℕ → List ℕ → List ℕ
+xor_block left right = xor_block_body left right
+
+pub xor_block_eq : (left right : List ℕ) →
+    xor_block left right ≡ xor_block_body left right
+unfolding xor_block
+xor_block_eq left right = refl
+
+unfoldable pub encrypt_block : List ℕ → ℕ → List ℕ → List ℕ → List ℕ
+encrypt_block key counter nonce plain =
+  xor_block (keystream_block_bytes key counter nonce) plain
+-- Fuel makes the recursion structurally decreasing. The wrapper supplies
+-- length plain, which is enough because every iteration consumes a byte.
+abbrev pub encrypt_with_fuel : ℕ → List ℕ → ℕ → List ℕ → List ℕ → List ℕ
+encrypt_with_fuel zero key counter nonce plain = []
+encrypt_with_fuel (suc fuel) key counter nonce plain =
+  let stream = keystream_block_bytes key counter nonce in
+  let n = min 64 (length plain) in
+  xor_bytes (take n plain) (take n stream) ++
+    encrypt_with_fuel fuel key (u32.add counter 1) nonce (drop n plain)
+
+-- Raw ChaCha20 encryption. counter is the first block counter; RFC encryption
+-- normally starts at 1. This does not include Poly1305 authentication.
+abbrev pub encrypt : List ℕ → ℕ → List ℕ → List ℕ → List ℕ
+encrypt key counter nonce plain = encrypt_with_fuel (length plain) key counter nonce plain
