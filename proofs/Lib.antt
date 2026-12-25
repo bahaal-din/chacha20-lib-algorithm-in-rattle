@@ -1,0 +1,525 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.chacha20.crate.needs use column_round-returns-goal, diagonal_round-returns-goal, double_round-returns-goal, rounds-returns-goal, chacha20_rounds-returns-goal, word_bytes-returns-goal, read_u32_le-returns-goal, key_words-returns-goal, nonce_words-returns-goal, block_words-returns-goal, serialize_block_words-returns-goal, initial_state-returns-goal, chacha20_block-returns-goal, keystream_block_bytes-returns-goal, xor_block-returns-goal, encrypt_block-returns-goal, xor_bytes-loop-left-preserved-goal, xor_bytes-returns-goal, encrypt_with_fuel-returns-goal, encrypt-returns-goal
+from Rattle.chacha20.specs use column_round_spec, column_round_spec_eq, column_round_body, diagonal_round_spec, diagonal_round_spec_eq, diagonal_round_body, double_round_spec, double_round_spec_eq, double_round_body, rounds, chacha20_rounds, word_bytes, read_u32_le, word_at, key_words, nonce_words, block_words, block_words_eq, block_words_body, serialize_block_words, serialize_block_words_eq, serialize_block_body, initial_state, chacha20_block, keystream_block_bytes, xor_bytes, xor_block, xor_block_eq, xor_block_body, encrypt_block, encrypt_with_fuel, encrypt, qr_at, quarter_round
+from Rattle.chacha20.contracts use column_round-ensures-as-written, diagonal_round-ensures-as-written, double_round-ensures-as-written, block_words-ensures-as-written, serialize_block_words-ensures-as-written, xor_block-ensures-as-written, xor_bytes-ensures-as-written, encrypt_with_fuel-ensures-as-written, encrypt-ensures-as-written
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
+from Rattle.core.specs.Numbers.Simd use u32
+from Prim.Native.Nat use ℕ, bit_xor
+from native.List use ext_get_or, get_or-set_same, get_or-set-ne, set-set, length-set, get_elem?, get_elem?-eq-get_or, get_or, replicate, drop, take
+from std.List use List, append_assoc, append-nil, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+byte_is : (bytes : List ℕ) (i : ℕ) {byte : ℕ} → get_elem? bytes i ≡ some byte → get_or bytes i 0 ≡ byte
+byte_is bytes i found = cc only (found, get_elem?-eq-get_or bytes 0 (at_bound bytes i found))
+
+pub column_round-returns {𝓁} : column_round-returns-goal {𝓁}
+unfolding column_round_spec
+column_round-returns known =
+  unfold column_round-ensures-as-written in
+  grind only (
+    column_round_spec_eq known.args.state,
+    byte_is known.args.state _ known.element-state.is,
+    byte_is known.args.state _ known.element-state-2.is,
+    byte_is known.args.state _ known.element-state-3.is,
+    byte_is known.args.state _ known.element-state-4.is,
+    byte_is known.args.state _ known.element-state-5.is,
+    byte_is known.args.state _ known.element-state-6.is,
+    byte_is known.args.state _ known.element-state-7.is,
+    byte_is known.args.state _ known.element-state-8.is,
+    byte_is known.args.state _ known.element-state-9.is,
+    byte_is known.args.state _ known.element-state-10.is,
+    byte_is known.args.state _ known.element-state-11.is,
+    byte_is known.args.state _ known.element-state-12.is,
+    byte_is known.args.state _ known.element-state-13.is,
+    byte_is known.args.state _ known.element-state-14.is,
+    byte_is known.args.state _ known.element-state-15.is,
+    byte_is known.args.state _ known.element-state-16.is,
+    known.quarter_round-q1.ensures.value,
+    known.quarter_round-q2.ensures.value,
+    known.quarter_round-q3.ensures.value,
+    known.quarter_round-q4.ensures.value
+  )
+
+pub diagonal_round-returns {𝓁} : diagonal_round-returns-goal {𝓁}
+unfolding diagonal_round_spec
+diagonal_round-returns known =
+  unfold diagonal_round-ensures-as-written in
+  grind only (
+    diagonal_round_spec_eq known.args.state,
+    byte_is known.args.state _ known.element-state.is,
+    byte_is known.args.state _ known.element-state-2.is,
+    byte_is known.args.state _ known.element-state-3.is,
+    byte_is known.args.state _ known.element-state-4.is,
+    byte_is known.args.state _ known.element-state-5.is,
+    byte_is known.args.state _ known.element-state-6.is,
+    byte_is known.args.state _ known.element-state-7.is,
+    byte_is known.args.state _ known.element-state-8.is,
+    byte_is known.args.state _ known.element-state-9.is,
+    byte_is known.args.state _ known.element-state-10.is,
+    byte_is known.args.state _ known.element-state-11.is,
+    byte_is known.args.state _ known.element-state-12.is,
+    byte_is known.args.state _ known.element-state-13.is,
+    byte_is known.args.state _ known.element-state-14.is,
+    byte_is known.args.state _ known.element-state-15.is,
+    byte_is known.args.state _ known.element-state-16.is,
+    known.quarter_round-q1.ensures.value,
+    known.quarter_round-q2.ensures.value,
+    known.quarter_round-q3.ensures.value,
+    known.quarter_round-q4.ensures.value
+  )
+
+pub double_round-returns {𝓁} : double_round-returns-goal {𝓁}
+unfolding double_round_spec
+double_round-returns known =
+  unfold double_round-ensures-as-written in
+  grind only (
+    double_round_spec_eq known.args.state,
+    known.column_round.ensures.value,
+    known.diagonal_round.ensures.value
+  )
+
+pub rounds-returns {𝓁} : rounds-returns-goal {𝓁}
+unfolding rounds
+rounds-returns known = grind_qf
+
+pub chacha20_rounds-returns {𝓁} : chacha20_rounds-returns-goal {𝓁}
+unfolding chacha20_rounds
+chacha20_rounds-returns known = grind_qf
+
+pub word_bytes-returns {𝓁} : word_bytes-returns-goal {𝓁}
+unfolding word_bytes
+word_bytes-returns known = grind_qf
+
+pub read_u32_le-returns {𝓁} : read_u32_le-returns-goal {𝓁}
+unfolding read_u32_le
+read_u32_le-returns known = grind_qf
+
+pub key_words-returns {𝓁} : key_words-returns-goal {𝓁}
+unfolding key_words read_u32_le
+key_words-returns known = grind only (
+  byte_is known.args.key _ known.element-key.is,
+  byte_is known.args.key _ known.element-key-2.is,
+  byte_is known.args.key _ known.element-key-3.is,
+  byte_is known.args.key _ known.element-key-4.is,
+  byte_is known.args.key _ known.element-key-5.is,
+  byte_is known.args.key _ known.element-key-6.is,
+  byte_is known.args.key _ known.element-key-7.is,
+  byte_is known.args.key _ known.element-key-8.is,
+  byte_is known.args.key _ known.element-key-9.is,
+  byte_is known.args.key _ known.element-key-10.is,
+  byte_is known.args.key _ known.element-key-11.is,
+  byte_is known.args.key _ known.element-key-12.is,
+  byte_is known.args.key _ known.element-key-13.is,
+  byte_is known.args.key _ known.element-key-14.is,
+  byte_is known.args.key _ known.element-key-15.is,
+  byte_is known.args.key _ known.element-key-16.is,
+  byte_is known.args.key _ known.element-key-17.is,
+  byte_is known.args.key _ known.element-key-18.is,
+  byte_is known.args.key _ known.element-key-19.is,
+  byte_is known.args.key _ known.element-key-20.is,
+  byte_is known.args.key _ known.element-key-21.is,
+  byte_is known.args.key _ known.element-key-22.is,
+  byte_is known.args.key _ known.element-key-23.is,
+  byte_is known.args.key _ known.element-key-24.is,
+  byte_is known.args.key _ known.element-key-25.is,
+  byte_is known.args.key _ known.element-key-26.is,
+  byte_is known.args.key _ known.element-key-27.is,
+  byte_is known.args.key _ known.element-key-28.is,
+  byte_is known.args.key _ known.element-key-29.is,
+  byte_is known.args.key _ known.element-key-30.is,
+  byte_is known.args.key _ known.element-key-31.is,
+  byte_is known.args.key _ known.element-key-32.is,
+  known.read_u32_le.ensures.value,
+  known.read_u32_le-2.ensures.value,
+  known.read_u32_le-3.ensures.value,
+  known.read_u32_le-4.ensures.value,
+  known.read_u32_le-5.ensures.value,
+  known.read_u32_le-6.ensures.value,
+  known.read_u32_le-7.ensures.value,
+  known.read_u32_le-8.ensures.value
+)
+
+pub nonce_words-returns {𝓁} : nonce_words-returns-goal {𝓁}
+unfolding nonce_words read_u32_le
+nonce_words-returns known = grind only (
+  byte_is known.args.nonce _ known.element-nonce.is,
+  byte_is known.args.nonce _ known.element-nonce-2.is,
+  byte_is known.args.nonce _ known.element-nonce-3.is,
+  byte_is known.args.nonce _ known.element-nonce-4.is,
+  byte_is known.args.nonce _ known.element-nonce-5.is,
+  byte_is known.args.nonce _ known.element-nonce-6.is,
+  byte_is known.args.nonce _ known.element-nonce-7.is,
+  byte_is known.args.nonce _ known.element-nonce-8.is,
+  byte_is known.args.nonce _ known.element-nonce-9.is,
+  byte_is known.args.nonce _ known.element-nonce-10.is,
+  byte_is known.args.nonce _ known.element-nonce-11.is,
+  byte_is known.args.nonce _ known.element-nonce-12.is,
+  known.read_u32_le.ensures.value,
+  known.read_u32_le-2.ensures.value,
+  known.read_u32_le-3.ensures.value
+)
+
+pub block_words-returns {𝓁} : block_words-returns-goal {𝓁}
+unfolding block_words chacha20_rounds rounds double_round_spec column_round_spec diagonal_round_spec u32
+block_words-returns known =
+  unfold block_words-ensures-as-written in
+  rw (block_words_eq known.args.state) (
+    grind only (
+  chacha20_rounds, rounds, double_round_spec, column_round_spec, diagonal_round_spec, u32, block_words_body,
+  known.chacha20_rounds-working.ensures.value,
+  byte_is known.args.state _ known.element-state.is,
+  byte_is known.args.state _ known.element-state-2.is,
+  byte_is known.args.state _ known.element-state-3.is,
+  byte_is known.args.state _ known.element-state-4.is,
+  byte_is known.args.state _ known.element-state-5.is,
+  byte_is known.args.state _ known.element-state-6.is,
+  byte_is known.args.state _ known.element-state-7.is,
+  byte_is known.args.state _ known.element-state-8.is,
+  byte_is known.args.state _ known.element-state-9.is,
+  byte_is known.args.state _ known.element-state-10.is,
+  byte_is known.args.state _ known.element-state-11.is,
+  byte_is known.args.state _ known.element-state-12.is,
+  byte_is known.args.state _ known.element-state-13.is,
+  byte_is known.args.state _ known.element-state-14.is,
+  byte_is known.args.state _ known.element-state-15.is,
+  byte_is known.args.state _ known.element-state-16.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-2.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-3.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-4.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-5.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-6.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-7.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-8.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-9.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-10.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-11.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-12.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-13.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-14.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-15.is,
+  byte_is known.chacha20_rounds-working.result _ known.element-working-16.is,
+  known.wrapping_add-result.ensures.value,
+  known.wrapping_add-result-2.ensures.value,
+  known.wrapping_add-result-3.ensures.value,
+  known.wrapping_add-result-4.ensures.value,
+  known.wrapping_add-result-5.ensures.value,
+  known.wrapping_add-result-6.ensures.value,
+  known.wrapping_add-result-7.ensures.value,
+  known.wrapping_add-result-8.ensures.value,
+  known.wrapping_add-result-9.ensures.value,
+  known.wrapping_add-result-10.ensures.value,
+  known.wrapping_add-result-11.ensures.value,
+  known.wrapping_add-result-12.ensures.value,
+  known.wrapping_add-result-13.ensures.value,
+  known.wrapping_add-result-14.ensures.value,
+  known.wrapping_add-result-15.ensures.value,
+  known.wrapping_add-result-16.ensures.value
+    )
+  )
+
+pub serialize_block_words-returns {𝓁} : serialize_block_words-returns-goal {𝓁}
+unfolding serialize_block_words word_bytes replicate
+serialize_block_words-returns known =
+  unfold serialize_block_words-ensures-as-written in
+  rw (serialize_block_words_eq known.args.words) (
+    grind only (
+      word_bytes, replicate,
+      known.word_bytes-b0.ensures.value,
+      known.word_bytes-b1.ensures.value,
+      known.word_bytes-b2.ensures.value,
+      known.word_bytes-b3.ensures.value,
+      known.word_bytes-b4.ensures.value,
+      known.word_bytes-b5.ensures.value,
+      known.word_bytes-b6.ensures.value,
+      known.word_bytes-b7.ensures.value,
+      known.word_bytes-b8.ensures.value,
+      known.word_bytes-b9.ensures.value,
+      known.word_bytes-b10.ensures.value,
+      known.word_bytes-b11.ensures.value,
+      known.word_bytes-b12.ensures.value,
+      known.word_bytes-b13.ensures.value,
+      known.word_bytes-b14.ensures.value,
+      known.word_bytes-b15.ensures.value,
+      byte_is known.args.words _ known.element-words.is,
+      byte_is known.args.words _ known.element-words-2.is,
+      byte_is known.args.words _ known.element-words-3.is,
+      byte_is known.args.words _ known.element-words-4.is,
+      byte_is known.args.words _ known.element-words-5.is,
+      byte_is known.args.words _ known.element-words-6.is,
+      byte_is known.args.words _ known.element-words-7.is,
+      byte_is known.args.words _ known.element-words-8.is,
+      byte_is known.args.words _ known.element-words-9.is,
+      byte_is known.args.words _ known.element-words-10.is,
+      byte_is known.args.words _ known.element-words-11.is,
+      byte_is known.args.words _ known.element-words-12.is,
+      byte_is known.args.words _ known.element-words-13.is,
+      byte_is known.args.words _ known.element-words-14.is,
+      byte_is known.args.words _ known.element-words-15.is,
+      byte_is known.args.words _ known.element-words-16.is,
+      byte_is known.word_bytes-b0.result _ known.element-b0.is,
+      byte_is known.word_bytes-b0.result _ known.element-b0-2.is,
+      byte_is known.word_bytes-b0.result _ known.element-b0-3.is,
+      byte_is known.word_bytes-b0.result _ known.element-b0-4.is,
+      byte_is known.word_bytes-b1.result _ known.element-b1.is,
+      byte_is known.word_bytes-b1.result _ known.element-b1-2.is,
+      byte_is known.word_bytes-b1.result _ known.element-b1-3.is,
+      byte_is known.word_bytes-b1.result _ known.element-b1-4.is,
+      byte_is known.word_bytes-b2.result _ known.element-b2.is,
+      byte_is known.word_bytes-b2.result _ known.element-b2-2.is,
+      byte_is known.word_bytes-b2.result _ known.element-b2-3.is,
+      byte_is known.word_bytes-b2.result _ known.element-b2-4.is,
+      byte_is known.word_bytes-b3.result _ known.element-b3.is,
+      byte_is known.word_bytes-b3.result _ known.element-b3-2.is,
+      byte_is known.word_bytes-b3.result _ known.element-b3-3.is,
+      byte_is known.word_bytes-b3.result _ known.element-b3-4.is,
+      byte_is known.word_bytes-b4.result _ known.element-b4.is,
+      byte_is known.word_bytes-b4.result _ known.element-b4-2.is,
+      byte_is known.word_bytes-b4.result _ known.element-b4-3.is,
+      byte_is known.word_bytes-b4.result _ known.element-b4-4.is,
+      byte_is known.word_bytes-b5.result _ known.element-b5.is,
+      byte_is known.word_bytes-b5.result _ known.element-b5-2.is,
+      byte_is known.word_bytes-b5.result _ known.element-b5-3.is,
+      byte_is known.word_bytes-b5.result _ known.element-b5-4.is,
+      byte_is known.word_bytes-b6.result _ known.element-b6.is,
+      byte_is known.word_bytes-b6.result _ known.element-b6-2.is,
+      byte_is known.word_bytes-b6.result _ known.element-b6-3.is,
+      byte_is known.word_bytes-b6.result _ known.element-b6-4.is,
+      byte_is known.word_bytes-b7.result _ known.element-b7.is,
+      byte_is known.word_bytes-b7.result _ known.element-b7-2.is,
+      byte_is known.word_bytes-b7.result _ known.element-b7-3.is,
+      byte_is known.word_bytes-b7.result _ known.element-b7-4.is,
+      byte_is known.word_bytes-b8.result _ known.element-b8.is,
+      byte_is known.word_bytes-b8.result _ known.element-b8-2.is,
+      byte_is known.word_bytes-b8.result _ known.element-b8-3.is,
+      byte_is known.word_bytes-b8.result _ known.element-b8-4.is,
+      byte_is known.word_bytes-b9.result _ known.element-b9.is,
+      byte_is known.word_bytes-b9.result _ known.element-b9-2.is,
+      byte_is known.word_bytes-b9.result _ known.element-b9-3.is,
+      byte_is known.word_bytes-b9.result _ known.element-b9-4.is,
+      byte_is known.word_bytes-b10.result _ known.element-b10.is,
+      byte_is known.word_bytes-b10.result _ known.element-b10-2.is,
+      byte_is known.word_bytes-b10.result _ known.element-b10-3.is,
+      byte_is known.word_bytes-b10.result _ known.element-b10-4.is,
+      byte_is known.word_bytes-b11.result _ known.element-b11.is,
+      byte_is known.word_bytes-b11.result _ known.element-b11-2.is,
+      byte_is known.word_bytes-b11.result _ known.element-b11-3.is,
+      byte_is known.word_bytes-b11.result _ known.element-b11-4.is,
+      byte_is known.word_bytes-b12.result _ known.element-b12.is,
+      byte_is known.word_bytes-b12.result _ known.element-b12-2.is,
+      byte_is known.word_bytes-b12.result _ known.element-b12-3.is,
+      byte_is known.word_bytes-b12.result _ known.element-b12-4.is,
+      byte_is known.word_bytes-b13.result _ known.element-b13.is,
+      byte_is known.word_bytes-b13.result _ known.element-b13-2.is,
+      byte_is known.word_bytes-b13.result _ known.element-b13-3.is,
+      byte_is known.word_bytes-b13.result _ known.element-b13-4.is,
+      byte_is known.word_bytes-b14.result _ known.element-b14.is,
+      byte_is known.word_bytes-b14.result _ known.element-b14-2.is,
+      byte_is known.word_bytes-b14.result _ known.element-b14-3.is,
+      byte_is known.word_bytes-b14.result _ known.element-b14-4.is,
+      byte_is known.word_bytes-b15.result _ known.element-b15.is,
+      byte_is known.word_bytes-b15.result _ known.element-b15-2.is,
+      byte_is known.word_bytes-b15.result _ known.element-b15-3.is,
+      byte_is known.word_bytes-b15.result _ known.element-b15-4.is
+    )
+  )
+
+pub initial_state-returns {𝓁} : initial_state-returns-goal {𝓁}
+unfolding initial_state
+initial_state-returns known = grind only (
+  byte_is known.args.key _ known.element-key.is,
+  byte_is known.args.key _ known.element-key-2.is,
+  byte_is known.args.key _ known.element-key-3.is,
+  byte_is known.args.key _ known.element-key-4.is,
+  byte_is known.args.key _ known.element-key-5.is,
+  byte_is known.args.key _ known.element-key-6.is,
+  byte_is known.args.key _ known.element-key-7.is,
+  byte_is known.args.key _ known.element-key-8.is,
+  byte_is known.args.nonce _ known.element-nonce.is,
+  byte_is known.args.nonce _ known.element-nonce-2.is,
+  byte_is known.args.nonce _ known.element-nonce-3.is
+)
+
+pub chacha20_block-returns {𝓁} : chacha20_block-returns-goal {𝓁}
+unfolding chacha20_block
+chacha20_block-returns known = grind_qf
+
+pub keystream_block_bytes-returns {𝓁} : keystream_block_bytes-returns-goal {𝓁}
+unfolding keystream_block_bytes
+keystream_block_bytes-returns known = grind_qf
+
+pub xor_block-returns {𝓁} : xor_block-returns-goal {𝓁}
+unfolding xor_block
+xor_block-returns known =
+  unfold xor_block-ensures-as-written in
+  rw (xor_block_eq known.args.left known.args.right) (
+    grind only (
+      byte_is known.args.left _ known.element-left.is,
+      byte_is known.args.left _ known.element-left-2.is,
+      byte_is known.args.left _ known.element-left-3.is,
+      byte_is known.args.left _ known.element-left-4.is,
+      byte_is known.args.left _ known.element-left-5.is,
+      byte_is known.args.left _ known.element-left-6.is,
+      byte_is known.args.left _ known.element-left-7.is,
+      byte_is known.args.left _ known.element-left-8.is,
+      byte_is known.args.left _ known.element-left-9.is,
+      byte_is known.args.left _ known.element-left-10.is,
+      byte_is known.args.left _ known.element-left-11.is,
+      byte_is known.args.left _ known.element-left-12.is,
+      byte_is known.args.left _ known.element-left-13.is,
+      byte_is known.args.left _ known.element-left-14.is,
+      byte_is known.args.left _ known.element-left-15.is,
+      byte_is known.args.left _ known.element-left-16.is,
+      byte_is known.args.left _ known.element-left-17.is,
+      byte_is known.args.left _ known.element-left-18.is,
+      byte_is known.args.left _ known.element-left-19.is,
+      byte_is known.args.left _ known.element-left-20.is,
+      byte_is known.args.left _ known.element-left-21.is,
+      byte_is known.args.left _ known.element-left-22.is,
+      byte_is known.args.left _ known.element-left-23.is,
+      byte_is known.args.left _ known.element-left-24.is,
+      byte_is known.args.left _ known.element-left-25.is,
+      byte_is known.args.left _ known.element-left-26.is,
+      byte_is known.args.left _ known.element-left-27.is,
+      byte_is known.args.left _ known.element-left-28.is,
+      byte_is known.args.left _ known.element-left-29.is,
+      byte_is known.args.left _ known.element-left-30.is,
+      byte_is known.args.left _ known.element-left-31.is,
+      byte_is known.args.left _ known.element-left-32.is,
+      byte_is known.args.left _ known.element-left-33.is,
+      byte_is known.args.left _ known.element-left-34.is,
+      byte_is known.args.left _ known.element-left-35.is,
+      byte_is known.args.left _ known.element-left-36.is,
+      byte_is known.args.left _ known.element-left-37.is,
+      byte_is known.args.left _ known.element-left-38.is,
+      byte_is known.args.left _ known.element-left-39.is,
+      byte_is known.args.left _ known.element-left-40.is,
+      byte_is known.args.left _ known.element-left-41.is,
+      byte_is known.args.left _ known.element-left-42.is,
+      byte_is known.args.left _ known.element-left-43.is,
+      byte_is known.args.left _ known.element-left-44.is,
+      byte_is known.args.left _ known.element-left-45.is,
+      byte_is known.args.left _ known.element-left-46.is,
+      byte_is known.args.left _ known.element-left-47.is,
+      byte_is known.args.left _ known.element-left-48.is,
+      byte_is known.args.left _ known.element-left-49.is,
+      byte_is known.args.left _ known.element-left-50.is,
+      byte_is known.args.left _ known.element-left-51.is,
+      byte_is known.args.left _ known.element-left-52.is,
+      byte_is known.args.left _ known.element-left-53.is,
+      byte_is known.args.left _ known.element-left-54.is,
+      byte_is known.args.left _ known.element-left-55.is,
+      byte_is known.args.left _ known.element-left-56.is,
+      byte_is known.args.left _ known.element-left-57.is,
+      byte_is known.args.left _ known.element-left-58.is,
+      byte_is known.args.left _ known.element-left-59.is,
+      byte_is known.args.left _ known.element-left-60.is,
+      byte_is known.args.left _ known.element-left-61.is,
+      byte_is known.args.left _ known.element-left-62.is,
+      byte_is known.args.left _ known.element-left-63.is,
+      byte_is known.args.left _ known.element-left-64.is,
+      byte_is known.args.right _ known.element-right.is,
+      byte_is known.args.right _ known.element-right-2.is,
+      byte_is known.args.right _ known.element-right-3.is,
+      byte_is known.args.right _ known.element-right-4.is,
+      byte_is known.args.right _ known.element-right-5.is,
+      byte_is known.args.right _ known.element-right-6.is,
+      byte_is known.args.right _ known.element-right-7.is,
+      byte_is known.args.right _ known.element-right-8.is,
+      byte_is known.args.right _ known.element-right-9.is,
+      byte_is known.args.right _ known.element-right-10.is,
+      byte_is known.args.right _ known.element-right-11.is,
+      byte_is known.args.right _ known.element-right-12.is,
+      byte_is known.args.right _ known.element-right-13.is,
+      byte_is known.args.right _ known.element-right-14.is,
+      byte_is known.args.right _ known.element-right-15.is,
+      byte_is known.args.right _ known.element-right-16.is,
+      byte_is known.args.right _ known.element-right-17.is,
+      byte_is known.args.right _ known.element-right-18.is,
+      byte_is known.args.right _ known.element-right-19.is,
+      byte_is known.args.right _ known.element-right-20.is,
+      byte_is known.args.right _ known.element-right-21.is,
+      byte_is known.args.right _ known.element-right-22.is,
+      byte_is known.args.right _ known.element-right-23.is,
+      byte_is known.args.right _ known.element-right-24.is,
+      byte_is known.args.right _ known.element-right-25.is,
+      byte_is known.args.right _ known.element-right-26.is,
+      byte_is known.args.right _ known.element-right-27.is,
+      byte_is known.args.right _ known.element-right-28.is,
+      byte_is known.args.right _ known.element-right-29.is,
+      byte_is known.args.right _ known.element-right-30.is,
+      byte_is known.args.right _ known.element-right-31.is,
+      byte_is known.args.right _ known.element-right-32.is,
+      byte_is known.args.right _ known.element-right-33.is,
+      byte_is known.args.right _ known.element-right-34.is,
+      byte_is known.args.right _ known.element-right-35.is,
+      byte_is known.args.right _ known.element-right-36.is,
+      byte_is known.args.right _ known.element-right-37.is,
+      byte_is known.args.right _ known.element-right-38.is,
+      byte_is known.args.right _ known.element-right-39.is,
+      byte_is known.args.right _ known.element-right-40.is,
+      byte_is known.args.right _ known.element-right-41.is,
+      byte_is known.args.right _ known.element-right-42.is,
+      byte_is known.args.right _ known.element-right-43.is,
+      byte_is known.args.right _ known.element-right-44.is,
+      byte_is known.args.right _ known.element-right-45.is,
+      byte_is known.args.right _ known.element-right-46.is,
+      byte_is known.args.right _ known.element-right-47.is,
+      byte_is known.args.right _ known.element-right-48.is,
+      byte_is known.args.right _ known.element-right-49.is,
+      byte_is known.args.right _ known.element-right-50.is,
+      byte_is known.args.right _ known.element-right-51.is,
+      byte_is known.args.right _ known.element-right-52.is,
+      byte_is known.args.right _ known.element-right-53.is,
+      byte_is known.args.right _ known.element-right-54.is,
+      byte_is known.args.right _ known.element-right-55.is,
+      byte_is known.args.right _ known.element-right-56.is,
+      byte_is known.args.right _ known.element-right-57.is,
+      byte_is known.args.right _ known.element-right-58.is,
+      byte_is known.args.right _ known.element-right-59.is,
+      byte_is known.args.right _ known.element-right-60.is,
+      byte_is known.args.right _ known.element-right-61.is,
+      byte_is known.args.right _ known.element-right-62.is,
+      byte_is known.args.right _ known.element-right-63.is,
+      byte_is known.args.right _ known.element-right-64.is
+    )
+  )
+
+pub encrypt_block-returns {𝓁} : encrypt_block-returns-goal {𝓁}
+unfolding encrypt_block
+encrypt_block-returns known = grind_qf
+
+pub xor_bytes-loop-left-preserved {𝓁} : xor_bytes-loop-left-preserved-goal {𝓁}
+unfolding xor_bytes
+xor_bytes-loop-left-preserved known = grind only (
+  known.loop-left.invariant.preserved,
+  known.remove-x.ensures.rest,
+  known.remove-y.ensures.rest,
+  known.push.ensures.value,
+  drop_at known.loop-left.left 0 known.remove-x.ensures.value,
+  drop_at known.loop-left.right 0 known.remove-y.ensures.value,
+  append_assoc
+)
+
+pub xor_bytes-returns {𝓁} : xor_bytes-returns-goal {𝓁}
+unfolding xor_bytes
+xor_bytes-returns known =
+  unfold xor_bytes-ensures-as-written in
+  grind (
+    known.loop-left.invariant.preserved,
+    known.new-result.ensures.value,
+    append-nil
+  )
+
+pub encrypt_with_fuel-returns {𝓁} : encrypt_with_fuel-returns-goal {𝓁}
+unfolding encrypt_with_fuel
+encrypt_with_fuel-returns known = grind_qf
+
+pub encrypt-returns {𝓁} : encrypt-returns-goal {𝓁}
+unfolding encrypt
+encrypt-returns known = grind_qf
