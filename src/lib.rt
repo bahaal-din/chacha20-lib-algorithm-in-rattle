@@ -1,0 +1,411 @@
+// ChaCha20 quarter round, following RFC 8439.
+
+#[total]
+pub fn quarter_round(a: u32, b: u32, c: u32, d: u32) -> (u32, u32, u32, u32)
+    ensures { result ≡ specs.quarter_round a b c d }
+{
+    let a1 = a.wrapping_add(b);
+    let d1 = (d ^ a1).rotate_left(16);
+    let c1 = c.wrapping_add(d1);
+    let b1 = (b ^ c1).rotate_left(12);
+    let a2 = a1.wrapping_add(b1);
+    let d2 = (d1 ^ a2).rotate_left(8);
+    let c2 = c1.wrapping_add(d2);
+    let b2 = (b1 ^ c2).rotate_left(7);
+    (a2, b2, c2, d2)
+}
+
+#[total]
+pub fn column_round(mut state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.column_round_spec state }
+{
+    let q1 = quarter_round(state[0], state[4], state[8], state[12]);
+    let q2 = quarter_round(state[1], state[5], state[9], state[13]);
+    let q3 = quarter_round(state[2], state[6], state[10], state[14]);
+    let q4 = quarter_round(state[3], state[7], state[11], state[15]);
+    state[0] = q1.0;
+    state[4] = q1.1;
+    state[8] = q1.2;
+    state[12] = q1.3;
+    state[1] = q2.0;
+    state[5] = q2.1;
+    state[9] = q2.2;
+    state[13] = q2.3;
+    state[2] = q3.0;
+    state[6] = q3.1;
+    state[10] = q3.2;
+    state[14] = q3.3;
+    state[3] = q4.0;
+    state[7] = q4.1;
+    state[11] = q4.2;
+    state[15] = q4.3;
+    state
+}
+
+#[total]
+pub fn diagonal_round(mut state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.diagonal_round_spec state }
+{
+    let q1 = quarter_round(state[0], state[5], state[10], state[15]);
+    let q2 = quarter_round(state[1], state[6], state[11], state[12]);
+    let q3 = quarter_round(state[2], state[7], state[8], state[13]);
+    let q4 = quarter_round(state[3], state[4], state[9], state[14]);
+    state[0] = q1.0;
+    state[5] = q1.1;
+    state[10] = q1.2;
+    state[15] = q1.3;
+    state[1] = q2.0;
+    state[6] = q2.1;
+    state[11] = q2.2;
+    state[12] = q2.3;
+    state[2] = q3.0;
+    state[7] = q3.1;
+    state[8] = q3.2;
+    state[13] = q3.3;
+    state[3] = q4.0;
+    state[4] = q4.1;
+    state[9] = q4.2;
+    state[14] = q4.3;
+    state
+}
+
+#[total]
+pub fn double_round(state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.double_round_spec state }
+{
+    diagonal_round(column_round(state))
+}
+
+#[total]
+pub fn rounds(fuel: u32, state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.rounds fuel state }
+{
+    if fuel == 0 {
+        state
+    } else {
+        rounds(fuel - 1, double_round(state))
+    }
+}
+
+#[total]
+pub fn chacha20_rounds(state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.chacha20_rounds state }
+{
+    rounds(10, state)
+}
+
+#[total]
+pub fn word_bytes(x: u32) -> [u8; 4]
+    ensures { result ≡ specs.word_bytes x }
+{
+    x.to_le_bytes()
+}
+
+#[total]
+pub fn read_u32_le(bytes: [u8; 4]) -> u32
+    ensures { result ≡ specs.read_u32_le bytes }
+{
+    u32::from_le_bytes(bytes)
+}
+
+#[total]
+pub fn key_words(key: [u8; 32]) -> [u32; 8]
+    ensures { result ≡ specs.key_words key }
+{
+    [
+        read_u32_le([key[0], key[1], key[2], key[3]]),
+        read_u32_le([key[4], key[5], key[6], key[7]]),
+        read_u32_le([key[8], key[9], key[10], key[11]]),
+        read_u32_le([key[12], key[13], key[14], key[15]]),
+        read_u32_le([key[16], key[17], key[18], key[19]]),
+        read_u32_le([key[20], key[21], key[22], key[23]]),
+        read_u32_le([key[24], key[25], key[26], key[27]]),
+        read_u32_le([key[28], key[29], key[30], key[31]]),
+    ]
+}
+
+#[total]
+pub fn nonce_words(nonce: [u8; 12]) -> [u32; 3]
+    ensures { result ≡ specs.nonce_words nonce }
+{
+    [
+        read_u32_le([nonce[0], nonce[1], nonce[2], nonce[3]]),
+        read_u32_le([nonce[4], nonce[5], nonce[6], nonce[7]]),
+        read_u32_le([nonce[8], nonce[9], nonce[10], nonce[11]]),
+    ]
+}
+
+#[total]
+pub fn block_words(state: [u32; 16]) -> [u32; 16]
+    ensures { result ≡ specs.block_words state }
+{
+    let working = chacha20_rounds(state);
+    let mut result = state;
+    result[0] = state[0].wrapping_add(working[0]);
+    result[1] = state[1].wrapping_add(working[1]);
+    result[2] = state[2].wrapping_add(working[2]);
+    result[3] = state[3].wrapping_add(working[3]);
+    result[4] = state[4].wrapping_add(working[4]);
+    result[5] = state[5].wrapping_add(working[5]);
+    result[6] = state[6].wrapping_add(working[6]);
+    result[7] = state[7].wrapping_add(working[7]);
+    result[8] = state[8].wrapping_add(working[8]);
+    result[9] = state[9].wrapping_add(working[9]);
+    result[10] = state[10].wrapping_add(working[10]);
+    result[11] = state[11].wrapping_add(working[11]);
+    result[12] = state[12].wrapping_add(working[12]);
+    result[13] = state[13].wrapping_add(working[13]);
+    result[14] = state[14].wrapping_add(working[14]);
+    result[15] = state[15].wrapping_add(working[15]);
+    result
+}
+
+#[total]
+pub fn serialize_block_words(words: [u32; 16]) -> [u8; 64]
+    ensures { result ≡ specs.serialize_block_words words }
+{
+    let b0 = word_bytes(words[0]);
+    let b1 = word_bytes(words[1]);
+    let b2 = word_bytes(words[2]);
+    let b3 = word_bytes(words[3]);
+    let b4 = word_bytes(words[4]);
+    let b5 = word_bytes(words[5]);
+    let b6 = word_bytes(words[6]);
+    let b7 = word_bytes(words[7]);
+    let b8 = word_bytes(words[8]);
+    let b9 = word_bytes(words[9]);
+    let b10 = word_bytes(words[10]);
+    let b11 = word_bytes(words[11]);
+    let b12 = word_bytes(words[12]);
+    let b13 = word_bytes(words[13]);
+    let b14 = word_bytes(words[14]);
+    let b15 = word_bytes(words[15]);
+    let mut result = [0; 64];
+    result[0] = b0[0];
+    result[1] = b0[1];
+    result[2] = b0[2];
+    result[3] = b0[3];
+    result[4] = b1[0];
+    result[5] = b1[1];
+    result[6] = b1[2];
+    result[7] = b1[3];
+    result[8] = b2[0];
+    result[9] = b2[1];
+    result[10] = b2[2];
+    result[11] = b2[3];
+    result[12] = b3[0];
+    result[13] = b3[1];
+    result[14] = b3[2];
+    result[15] = b3[3];
+    result[16] = b4[0];
+    result[17] = b4[1];
+    result[18] = b4[2];
+    result[19] = b4[3];
+    result[20] = b5[0];
+    result[21] = b5[1];
+    result[22] = b5[2];
+    result[23] = b5[3];
+    result[24] = b6[0];
+    result[25] = b6[1];
+    result[26] = b6[2];
+    result[27] = b6[3];
+    result[28] = b7[0];
+    result[29] = b7[1];
+    result[30] = b7[2];
+    result[31] = b7[3];
+    result[32] = b8[0];
+    result[33] = b8[1];
+    result[34] = b8[2];
+    result[35] = b8[3];
+    result[36] = b9[0];
+    result[37] = b9[1];
+    result[38] = b9[2];
+    result[39] = b9[3];
+    result[40] = b10[0];
+    result[41] = b10[1];
+    result[42] = b10[2];
+    result[43] = b10[3];
+    result[44] = b11[0];
+    result[45] = b11[1];
+    result[46] = b11[2];
+    result[47] = b11[3];
+    result[48] = b12[0];
+    result[49] = b12[1];
+    result[50] = b12[2];
+    result[51] = b12[3];
+    result[52] = b13[0];
+    result[53] = b13[1];
+    result[54] = b13[2];
+    result[55] = b13[3];
+    result[56] = b14[0];
+    result[57] = b14[1];
+    result[58] = b14[2];
+    result[59] = b14[3];
+    result[60] = b15[0];
+    result[61] = b15[1];
+    result[62] = b15[2];
+    result[63] = b15[3];
+    result
+}
+
+#[total]
+pub fn initial_state(key: [u32; 8], counter: u32, nonce: [u32; 3]) -> [u32; 16]
+    ensures { result ≡ specs.initial_state key counter nonce }
+{
+    [
+        0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
+        key[0], key[1], key[2], key[3],
+        key[4], key[5], key[6], key[7],
+        counter, nonce[0], nonce[1], nonce[2],
+    ]
+}
+
+#[total]
+pub fn chacha20_block(key: [u32; 8], counter: u32, nonce: [u32; 3]) -> [u8; 64]
+    ensures { result ≡ specs.chacha20_block key counter nonce }
+{
+    let state = initial_state(key, counter, nonce);
+    let words = block_words(state);
+    serialize_block_words(words)
+}
+
+#[total]
+pub fn keystream_block_bytes(key: [u8; 32], counter: u32, nonce: [u8; 12]) -> [u8; 64]
+    ensures { result ≡ specs.keystream_block_bytes key counter nonce }
+{
+    let decoded_key = key_words(key);
+    let decoded_nonce = nonce_words(nonce);
+    chacha20_block(decoded_key, counter, decoded_nonce)
+}
+
+#[total]
+pub fn xor_block(left: [u8; 64], right: [u8; 64]) -> [u8; 64]
+    ensures { result ≡ specs.xor_block left right }
+{
+    [
+        left[0] ^ right[0],
+        left[1] ^ right[1],
+        left[2] ^ right[2],
+        left[3] ^ right[3],
+        left[4] ^ right[4],
+        left[5] ^ right[5],
+        left[6] ^ right[6],
+        left[7] ^ right[7],
+        left[8] ^ right[8],
+        left[9] ^ right[9],
+        left[10] ^ right[10],
+        left[11] ^ right[11],
+        left[12] ^ right[12],
+        left[13] ^ right[13],
+        left[14] ^ right[14],
+        left[15] ^ right[15],
+        left[16] ^ right[16],
+        left[17] ^ right[17],
+        left[18] ^ right[18],
+        left[19] ^ right[19],
+        left[20] ^ right[20],
+        left[21] ^ right[21],
+        left[22] ^ right[22],
+        left[23] ^ right[23],
+        left[24] ^ right[24],
+        left[25] ^ right[25],
+        left[26] ^ right[26],
+        left[27] ^ right[27],
+        left[28] ^ right[28],
+        left[29] ^ right[29],
+        left[30] ^ right[30],
+        left[31] ^ right[31],
+        left[32] ^ right[32],
+        left[33] ^ right[33],
+        left[34] ^ right[34],
+        left[35] ^ right[35],
+        left[36] ^ right[36],
+        left[37] ^ right[37],
+        left[38] ^ right[38],
+        left[39] ^ right[39],
+        left[40] ^ right[40],
+        left[41] ^ right[41],
+        left[42] ^ right[42],
+        left[43] ^ right[43],
+        left[44] ^ right[44],
+        left[45] ^ right[45],
+        left[46] ^ right[46],
+        left[47] ^ right[47],
+        left[48] ^ right[48],
+        left[49] ^ right[49],
+        left[50] ^ right[50],
+        left[51] ^ right[51],
+        left[52] ^ right[52],
+        left[53] ^ right[53],
+        left[54] ^ right[54],
+        left[55] ^ right[55],
+        left[56] ^ right[56],
+        left[57] ^ right[57],
+        left[58] ^ right[58],
+        left[59] ^ right[59],
+        left[60] ^ right[60],
+        left[61] ^ right[61],
+        left[62] ^ right[62],
+        left[63] ^ right[63]
+    ]
+}
+
+#[total]
+pub fn encrypt_block(key: [u8; 32], counter: u32, nonce: [u8; 12], plain: [u8; 64]) -> [u8; 64]
+    ensures { result ≡ specs.encrypt_block key counter nonce plain }
+{
+    let stream = keystream_block_bytes(key, counter, nonce);
+    xor_block(stream, plain)
+}
+
+pub fn xor_bytes(mut left: Vec<u8>, mut right: Vec<u8>) -> Vec<u8>
+    ensures { result ≡ specs.xor_bytes left right }
+{
+    let mut result = Vec::new();
+    while left.len() > 0 && right.len() > 0 {
+        let x = left.remove(0);
+        let y = right.remove(0);
+        result.push(x ^ y);
+    }
+    result
+}
+
+pub fn encrypt_with_fuel(
+    fuel: usize,
+    key: [u8; 32],
+    counter: u32,
+    nonce: [u8; 12],
+    mut plain: Vec<u8>
+) -> Vec<u8>
+    ensures { result ≡ specs.encrypt_with_fuel fuel key counter nonce plain }
+{
+    if fuel == 0 {
+        Vec::new()
+    } else {
+        let n = plain.len().min(64);
+        let mut stream = Vec::from(keystream_block_bytes(key, counter, nonce));
+        let mut rest = plain.split_off(n);
+        let mut stream_rest = stream.split_off(n);
+        let mut front = xor_bytes(plain, stream);
+        let mut tail = encrypt_with_fuel(
+            fuel - 1,
+            key,
+            counter.wrapping_add(1),
+            nonce,
+            rest
+        );
+        front.append(&mut tail);
+        front
+    }
+}
+
+pub fn encrypt(
+    key: [u8; 32],
+    counter: u32,
+    nonce: [u8; 12],
+    plain: Vec<u8>
+) -> Vec<u8>
+    ensures { result ≡ specs.encrypt key counter nonce plain }
+{
+    encrypt_with_fuel(plain.len(), key, counter, nonce, plain)
+}
