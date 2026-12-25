@@ -1,0 +1,8 @@
+# Learning sandbox crate (not part of the official repo).
+
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "chacha20",
+    deps = ["//library/std"],
+)
