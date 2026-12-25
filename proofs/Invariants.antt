@@ -1,0 +1,20 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+from Rattle.chacha20.crate.given use xor_bytes-given
+from Rattle.chacha20.specs use xor_bytes as xor_spec
+
+-- The fuel decreases on every recursive call.
+abbrev pub rounds-size : ℕ → List ℕ → ℕ
+rounds-size n _ = n
+
+abbrev pub xor_bytes {𝓁} : xor_bytes-given {𝓁, _}
+xor_bytes = record {
+  loop-left = λ now. record {
+    preserved : now.result ++ xor_spec now.left now.right ≡
+      xor_spec now.args.left now.args.right;
+  }
+}
